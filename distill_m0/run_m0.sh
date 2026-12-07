@@ -11,4 +11,6 @@ mkdir -p "$WORK"
 [ -f "$WORK/decisions.jsonl" ] || python3 "$HERE/select_decisions.py" "$WORK" "${M0_N_PER_BENCH:-500}"
 rm -f "$WORK/STOP"
 python3 "$HERE/label_m0.py" "$WORK"
+[ "$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['state'])" "$WORK/STATUS.json")" = finished ] || { echo "labeller stopped before finishing"; exit 0; }
 python3 "$HERE/analyze_m0.py" "$WORK" | tee "$WORK/m0_report.md"
+touch "$WORK/FINISHED"
