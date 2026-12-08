@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 SH=${SH:-$HOME/nca_data_e1/gb105_teacher}; OUT=${OUT:-/mnt/homelab-external/gb105_gen/p0}; TOK=${TOK:-$SH/tokenizer.json}
-PY=${PY:-$HOME/nca_venv/bin/python}; TOKENS=${TOKENS:-50e6}; export NCA_DATA_ROOT=${NCA_DATA_ROOT:-$HOME/nca_data}
+PY=${PY:-$HOME/nca_venv/bin/python}; TOKENS=${TOKENS:-50e6}; export NCA_DATA_ROOT=${NCA_DATA_ROOT:-$HOME/nca_data} PYTHONPATH=/mnt/homelab-external/gb105_gen/pydeps
 TRAIN="$SH/shards/*.npz,$SH/shards_gen/*.npz"; VAL="$SH/shards_val/*.npz,$SH/shards_genval/*.npz"
 [ -d "$SH/shards" ] || { echo "no teacher shards at $SH"; exit 2; }
 [ -f "$SH/vocab_counts.npy" ] || $PY - <<PY

@@ -36,7 +36,7 @@ def pick(ckpt=None):
 def make_llm(ckpt, maxlen=520, embed=False, util=0.90):
     from vllm import LLM
     kw = dict(model=CKPT[ckpt], trust_remote_code=True, max_model_len=maxlen, gpu_memory_utilization=util,
-              enable_prefix_caching=False, max_num_batched_tokens=8192, max_num_seqs=64, seed=0)
+              enable_prefix_caching=False, max_num_batched_tokens=int(os.environ.get("MAX_BATCHED", "4096")), max_num_seqs=64, seed=0)
     extra = json.loads(os.environ.get("VLLM_EXTRA", "{}"))
     kw.update(extra)
     if embed:

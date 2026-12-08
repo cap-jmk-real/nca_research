@@ -29,10 +29,11 @@ def to_batch(sh, t2s, unk, sel, dev):
 def evaluate(model, shards, t2s, unk, dev, max_seq=512):
     model.eval(); kl = ce = tce = n = 0.0
     for sh in shards:
-        for i in range(0, min(len(sh["ids"]), max_seq), 16):
-            sel = slice(i, i + 16)
+        for i in range(0, min(len(sh["ids"]), max_seq), 8):
+            sel = slice(i, i + 8)
             sid, ti, tp, m, tlp = to_batch(sh, t2s, unk, sel, dev)
-            lg = model(sid)
+            with torch.autocast("cuda", dtype=torch.bfloat16, enabled=dev == "cuda"):
+                lg = model(sid)
             msk = m[:, :-1]
             kl += kd_loss(lg[:, :-1], ti[:, :-1], tp[:, :-1], msk).item() * msk.sum().item()
             ce += F.cross_entropy(lg[:, :-1].reshape(-1, lg.shape[-1]).float(), sid[:, 1:].reshape(-1), reduction="none").view_as(msk)[msk].sum().item()
@@ -61,7 +62,7 @@ def main():
     ap.add_argument("--mode", default="kd"); ap.add_argument("--alpha", type=float, default=0.5)
     ap.add_argument("--shards"); ap.add_argument("--val"); ap.add_argument("--tokens", type=float, default=50e6)
     ap.add_argument("--out", required=True); ap.add_argument("--vocab", type=int, default=32768)
-    ap.add_argument("--bs", type=int, default=32); ap.add_argument("--lr", type=float, default=2e-3)
+    ap.add_argument("--bs", type=int, default=8); ap.add_argument("--accum", type=int, default=4); ap.add_argument("--lr", type=float, default=2e-3)
     ap.add_argument("--seed", type=int, default=0); ap.add_argument("--synthetic", action="store_true")
     ap.add_argument("--vocab_counts", help="npy of token counts over the training corpus (teacher vocab)")
     ap.add_argument("--hidden", help="glob of teacher hidden-state files (hid_*.npz: ids, h projected to 256-d); enables the ablation")
@@ -89,25 +90,33 @@ def main():
         proj = torch.nn.Linear(model.norm.normalized_shape[0], hid[1].shape[-1]).to(dev)
         model.add_module("hid_proj", proj)
     opt = torch.optim.AdamW(model.parameters(), lr=a.lr, betas=(0.9, 0.95), weight_decay=0.1)
-    T = tr[0]["ids"].shape[1]; steps = int(a.tokens // (a.bs * T)); warm = max(10, steps // 50)
+    T = tr[0]["ids"].shape[1]; steps = int(a.tokens // (a.bs * a.accum * T)); warm = max(10, steps // 50)
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1, (s + 1) / warm) * (0.1 + 0.9 * 0.5 * (1 + math.cos(math.pi * min(1, s / steps)))))
     log = open(out / "log.jsonl", "a"); t0 = time.time(); rng = np.random.default_rng(a.seed)
     for step in range(steps):
-        sh = tr[rng.integers(len(tr))]; sel = np.sort(rng.choice(len(sh["ids"]), a.bs, replace=False))
-        sid, ti, tp, m, _ = to_batch(sh, t2s, unk, sel, dev)
-        lg = model(sid); msk = m[:, :-1]
-        loss_kd = kd_loss(lg[:, :-1], ti[:, :-1], tp[:, :-1], msk)
-        loss_ce = F.cross_entropy(lg[:, :-1].reshape(-1, vocab).float(), sid[:, 1:].reshape(-1), reduction="none").view_as(msk)[msk].mean()
-        loss = {"kd": loss_kd, "ce": loss_ce, "kd+ce": a.alpha * loss_kd + (1 - a.alpha) * loss_ce}[a.mode]
-        if hid is not None:
-            j = rng.choice(len(hid[0]), max(2, a.bs // 4), replace=False)
-            f = model.feats(torch.from_numpy(t2s[hid[0][j]]).to(dev))
-            ht = torch.from_numpy(hid[1][j].astype(np.float32)).to(dev)
-            loss_h = (1 - F.cosine_similarity(model.hid_proj(f), ht, dim=-1)).mean()
-            loss = loss + a.beta * loss_h
-        opt.zero_grad(set_to_none=True); loss.backward(); torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0); opt.step(); sched.step()
+        opt.zero_grad(set_to_none=True)
+        for _ in range(a.accum):   # micro-batches keep the 32k-vocab logits inside 12 GB
+            sh = tr[rng.integers(len(tr))]; sel = np.sort(rng.choice(len(sh["ids"]), a.bs, replace=False))
+            sid, ti, tp, m, _ = to_batch(sh, t2s, unk, sel, dev)
+            with torch.autocast("cuda", dtype=torch.bfloat16, enabled=dev == "cuda"):
+                lg = model(sid)
+            msk = m[:, :-1]
+            loss_kd = kd_loss(lg[:, :-1], ti[:, :-1], tp[:, :-1], msk)
+            loss_ce = F.cross_entropy(lg[:, :-1].reshape(-1, vocab).float(), sid[:, 1:].reshape(-1), reduction="none").view_as(msk)[msk].mean()
+            loss = {"kd": loss_kd, "ce": loss_ce, "kd+ce": a.alpha * loss_kd + (1 - a.alpha) * loss_ce}[a.mode]
+            del lg
+            if hid is not None:
+                j = rng.choice(len(hid[0]), max(2, a.bs // 4), replace=False)
+                with torch.autocast("cuda", dtype=torch.bfloat16, enabled=dev == "cuda"):
+                    f = model.feats(torch.from_numpy(t2s[hid[0][j]]).to(dev))
+                f = f.float()
+                ht = torch.from_numpy(hid[1][j].astype(np.float32)).to(dev)
+                loss_h = (1 - F.cosine_similarity(model.hid_proj(f), ht, dim=-1)).mean()
+                loss = loss + a.beta * loss_h
+            (loss / a.accum).backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0); opt.step(); sched.step()
         if step % max(1, steps // 20) == 0 or step == steps - 1:
-            rec = dict(step=step, tokens=(step + 1) * a.bs * T, loss=loss.item(), train_kl=loss_kd.item(), sec=time.time() - t0)
+            rec = dict(step=step, tokens=(step + 1) * a.bs * a.accum * T, loss=loss.item(), train_kl=loss_kd.item(), sec=time.time() - t0)
             if step % max(1, steps // 5) == 0 or step == steps - 1:
                 rec.update(evaluate(model, va, t2s, unk, dev))
             log.write(json.dumps(rec) + "\n"); log.flush(); print(json.dumps(rec), flush=True)
