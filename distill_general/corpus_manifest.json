@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "principle": "permissive or public-domain sources only; no Julian private data; no user emails/notes; dedupe by 13-gram minhash; hold out val by document",
+  "p0_budget_tokens": 50000000,
+  "mix_p0": {
+    "open_web_text (FineWeb-Edu sample, ODC-By)": 0.35,
+    "code (The Stack v2 permissive subset, or starcoderdata permissive)": 0.20,
+    "math_and_reasoning text (OpenWebMath / public-domain textbooks)": 0.10,
+    "tool-call and agent traces (Hermes-style traces already in nca_research splits TRAIN only; BFCL/ToolBench/API-Bank TRAIN only)": 0.05,
+    "teacher-generated instruction/response (sequence-level KD): prompts from permissive instruction sets, responses sampled from the teacher": 0.30
+  },
+  "leakage_rules": [
+    "No row from any stage-0 val/test split or hermes_ood in the corpus",
+    "No MMLU/HellaSwag items in the corpus (13-gram filter against the benchmark subsets used for evaluation)",
+    "Stage-2 held-out users never appear in stage-1 tool traces"
+  ],
+  "note": "Exact dataset ids and licences are frozen and hashed before the teacher run; Julian approves scope (decision 3)."
+}

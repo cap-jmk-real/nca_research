@@ -1,0 +1,414 @@
+{
+  "sources": {
+    "apibank": {
+      "n_decisions": 483,
+      "teacher_top1": 35.82,
+      "teacher_top1_ci95": [
+        31.68,
+        40.37
+      ],
+      "teacher_top3": 52.8,
+      "majority_label": "respond",
+      "majority_top1": 33.54,
+      "teacher_minus_majority_pp": 2.28,
+      "teacher_minus_majority_ci95": [
+        -0.62,
+        5.18
+      ],
+      "per_perm_top1": {
+        "0": 33.54,
+        "1": 33.75
+      },
+      "perm_agreement": 61.28,
+      "answer_letter_distribution_perm0": {
+        "A": 14,
+        "B": 132,
+        "E": 22,
+        "F": 5,
+        "G": 183,
+        "H": 4,
+        "J": 115,
+        "L": 3,
+        "M": 5
+      },
+      "answer_letter_distribution_perm1": {
+        "A": 27,
+        "B": 105,
+        "C": 29,
+        "D": 36,
+        "E": 34,
+        "F": 32,
+        "G": 22,
+        "H": 46,
+        "I": 28,
+        "J": 31,
+        "K": 10,
+        "L": 36,
+        "M": 47
+      },
+      "gold_in_top20_share": 0.7164,
+      "gold_missing_from_top20_decisions": 85,
+      "letter_mass_median": 0.9995,
+      "letter_mass_share_below_0.9": 0.03,
+      "ece_pct": 41.93,
+      "mean_confidence": 0.777,
+      "mean_teacher_prob_on_gold": 0.3363,
+      "nll_gold_nats": 5.704,
+      "gold_rank_when_teacher_wrong_median": 7,
+      "gold_top3_when_teacher_wrong_pct": 26.45,
+      "prior_correction_holdout": {
+        "raw_teacher": 35.87,
+        "corrected_teacher": 37.11,
+        "majority_from_fit_half": 34.13,
+        "fitted_T_w_per_split": [
+          [
+            2,
+            2
+          ],
+          [
+            3,
+            1.5
+          ],
+          [
+            1,
+            2
+          ],
+          [
+            3,
+            2
+          ],
+          [
+            2,
+            2
+          ]
+        ]
+      },
+      "teacher_pred_top5": {
+        "respond": 224,
+        "skill_view": 107,
+        "execute_code": 82,
+        "process": 18,
+        "delegate_task": 17
+      },
+      "gold_top5": {
+        "respond": 162,
+        "skill_view": 126,
+        "execute_code": 69,
+        "read_file": 39,
+        "search_files": 34
+      }
+    },
+    "bfcl_e1v2": {
+      "n_decisions": 500,
+      "teacher_top1": 32.8,
+      "teacher_top1_ci95": [
+        28.6,
+        36.8
+      ],
+      "teacher_top3": 63.4,
+      "majority_label": "execute_code",
+      "majority_top1": 55.2,
+      "teacher_minus_majority_pp": -22.4,
+      "teacher_minus_majority_ci95": [
+        -28.2,
+        -16.8
+      ],
+      "per_perm_top1": {
+        "0": 36.0,
+        "1": 30.6
+      },
+      "perm_agreement": 47.0,
+      "answer_letter_distribution_perm0": {
+        "A": 24,
+        "B": 242,
+        "E": 58,
+        "G": 68,
+        "H": 26,
+        "I": 4,
+        "J": 49,
+        "K": 6,
+        "L": 7,
+        "M": 16
+      },
+      "answer_letter_distribution_perm1": {
+        "A": 31,
+        "B": 94,
+        "C": 17,
+        "D": 53,
+        "E": 30,
+        "F": 20,
+        "G": 17,
+        "H": 31,
+        "I": 31,
+        "J": 38,
+        "K": 24,
+        "L": 53,
+        "M": 61
+      },
+      "gold_in_top20_share": 0.818,
+      "gold_missing_from_top20_decisions": 33,
+      "letter_mass_median": 0.9896,
+      "letter_mass_share_below_0.9": 0.208,
+      "ece_pct": 36.32,
+      "mean_confidence": 0.691,
+      "mean_teacher_prob_on_gold": 0.3176,
+      "nll_gold_nats": 3.519,
+      "gold_rank_when_teacher_wrong_median": 4,
+      "gold_top3_when_teacher_wrong_pct": 45.54,
+      "prior_correction_holdout": {
+        "raw_teacher": 33.04,
+        "corrected_teacher": 51.36,
+        "majority_from_fit_half": 52.88,
+        "fitted_T_w_per_split": [
+          [
+            3,
+            2
+          ],
+          [
+            3,
+            2
+          ],
+          [
+            3,
+            2
+          ],
+          [
+            3,
+            1.5
+          ],
+          [
+            3,
+            2
+          ]
+        ]
+      },
+      "teacher_pred_top5": {
+        "execute_code": 184,
+        "respond": 134,
+        "skill_view": 55,
+        "process": 43,
+        "search_files": 24
+      },
+      "gold_top5": {
+        "execute_code": 276,
+        "respond": 170,
+        "search_files": 46,
+        "terminal": 3,
+        "todo": 3
+      }
+    },
+    "curated": {
+      "n_decisions": 500,
+      "teacher_top1": 44.4,
+      "teacher_top1_ci95": [
+        40.0,
+        48.6
+      ],
+      "teacher_top3": 83.2,
+      "majority_label": "terminal",
+      "majority_top1": 55.6,
+      "teacher_minus_majority_pp": -11.2,
+      "teacher_minus_majority_ci95": [
+        -16.6,
+        -6.0
+      ],
+      "per_perm_top1": {
+        "0": 36.0,
+        "1": 44.4
+      },
+      "perm_agreement": 53.6,
+      "answer_letter_distribution_perm0": {
+        "A": 11,
+        "B": 24,
+        "C": 1,
+        "D": 9,
+        "E": 5,
+        "F": 58,
+        "G": 51,
+        "H": 85,
+        "I": 2,
+        "J": 8,
+        "K": 144,
+        "L": 21,
+        "M": 81
+      },
+      "answer_letter_distribution_perm1": {
+        "A": 26,
+        "B": 37,
+        "C": 30,
+        "D": 34,
+        "E": 35,
+        "F": 41,
+        "G": 34,
+        "H": 41,
+        "I": 35,
+        "J": 46,
+        "K": 40,
+        "L": 47,
+        "M": 54
+      },
+      "gold_in_top20_share": 0.944,
+      "gold_missing_from_top20_decisions": 11,
+      "letter_mass_median": 0.9995,
+      "letter_mass_share_below_0.9": 0.074,
+      "ece_pct": 28.42,
+      "mean_confidence": 0.726,
+      "mean_teacher_prob_on_gold": 0.3945,
+      "nll_gold_nats": 2.78,
+      "gold_rank_when_teacher_wrong_median": 3,
+      "gold_top3_when_teacher_wrong_pct": 69.78,
+      "prior_correction_holdout": {
+        "raw_teacher": 46.88,
+        "corrected_teacher": 57.44,
+        "majority_from_fit_half": 55.52,
+        "fitted_T_w_per_split": [
+          [
+            1.5,
+            2
+          ],
+          [
+            1.5,
+            1.5
+          ],
+          [
+            1.5,
+            1.5
+          ],
+          [
+            1.5,
+            2
+          ],
+          [
+            1.5,
+            2
+          ]
+        ]
+      },
+      "teacher_pred_top5": {
+        "terminal": 211,
+        "write_file": 68,
+        "search_files": 57,
+        "read_file": 55,
+        "respond": 55
+      },
+      "gold_top5": {
+        "terminal": 278,
+        "read_file": 73,
+        "search_files": 63,
+        "write_file": 48,
+        "respond": 18
+      }
+    },
+    "toolbench": {
+      "n_decisions": 422,
+      "teacher_top1": 33.18,
+      "teacher_top1_ci95": [
+        28.67,
+        37.68
+      ],
+      "teacher_top3": 54.03,
+      "majority_label": "execute_code",
+      "majority_top1": 36.26,
+      "teacher_minus_majority_pp": -3.08,
+      "teacher_minus_majority_ci95": [
+        -8.77,
+        2.84
+      ],
+      "per_perm_top1": {
+        "0": 32.7,
+        "1": 28.2
+      },
+      "perm_agreement": 62.32,
+      "answer_letter_distribution_perm0": {
+        "A": 12,
+        "B": 138,
+        "C": 2,
+        "D": 4,
+        "E": 53,
+        "F": 7,
+        "G": 135,
+        "H": 61,
+        "J": 5,
+        "L": 2,
+        "M": 3
+      },
+      "answer_letter_distribution_perm1": {
+        "A": 21,
+        "B": 51,
+        "C": 23,
+        "D": 38,
+        "E": 33,
+        "F": 28,
+        "G": 21,
+        "H": 53,
+        "I": 27,
+        "J": 27,
+        "K": 20,
+        "L": 36,
+        "M": 44
+      },
+      "gold_in_top20_share": 0.737,
+      "gold_missing_from_top20_decisions": 71,
+      "letter_mass_median": 0.9996,
+      "letter_mass_share_below_0.9": 0.0782,
+      "ece_pct": 43.98,
+      "mean_confidence": 0.772,
+      "mean_teacher_prob_on_gold": 0.3052,
+      "nll_gold_nats": 5.82,
+      "gold_rank_when_teacher_wrong_median": 6,
+      "gold_top3_when_teacher_wrong_pct": 31.21,
+      "prior_correction_holdout": {
+        "raw_teacher": 34.88,
+        "corrected_teacher": 37.54,
+        "majority_from_fit_half": 34.31,
+        "fitted_T_w_per_split": [
+          [
+            3,
+            2
+          ],
+          [
+            3,
+            1.5
+          ],
+          [
+            3,
+            2
+          ],
+          [
+            3,
+            2
+          ],
+          [
+            1.5,
+            2
+          ]
+        ]
+      },
+      "teacher_pred_top5": {
+        "respond": 173,
+        "execute_code": 134,
+        "search_files": 46,
+        "process": 31,
+        "read_file": 8
+      },
+      "gold_top5": {
+        "execute_code": 153,
+        "search_files": 134,
+        "respond": 62,
+        "read_file": 40,
+        "memory": 12
+      }
+    }
+  },
+  "pooled_note": "pooled over the sampled decisions, unweighted by benchmark size",
+  "pooled": {
+    "n": 1905,
+    "teacher_top1": 36.69,
+    "majority_top1": 45.62,
+    "teacher_minus_majority_pp": -8.92,
+    "teacher_minus_majority_ci95": [
+      -11.5,
+      -6.19
+    ]
+  }
+}

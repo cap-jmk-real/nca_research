@@ -1,0 +1,176 @@
+{
+  "seed": 20261131,
+  "n_per_bench": 500,
+  "benches": {
+    "curated": {
+      "test_rows_eligible": 3530,
+      "selected": 500,
+      "labels": {
+        "terminal": {
+          "n": 278,
+          "pct": 55.6
+        },
+        "read_file": {
+          "n": 73,
+          "pct": 14.6
+        },
+        "search_files": {
+          "n": 63,
+          "pct": 12.6
+        },
+        "write_file": {
+          "n": 48,
+          "pct": 9.6
+        },
+        "respond": {
+          "n": 18,
+          "pct": 3.6
+        },
+        "patch": {
+          "n": 15,
+          "pct": 3.0
+        },
+        "todo": {
+          "n": 2,
+          "pct": 0.4
+        },
+        "process": {
+          "n": 2,
+          "pct": 0.4
+        },
+        "execute_code": {
+          "n": 1,
+          "pct": 0.2
+        }
+      },
+      "majority_gold_in_sample": 0.556
+    },
+    "bfcl_e1v2": {
+      "test_rows_eligible": 692,
+      "selected": 500,
+      "labels": {
+        "execute_code": {
+          "n": 276,
+          "pct": 55.2
+        },
+        "respond": {
+          "n": 170,
+          "pct": 34.0
+        },
+        "search_files": {
+          "n": 46,
+          "pct": 9.2
+        },
+        "terminal": {
+          "n": 3,
+          "pct": 0.6
+        },
+        "todo": {
+          "n": 3,
+          "pct": 0.6
+        },
+        "write_file": {
+          "n": 2,
+          "pct": 0.4
+        }
+      },
+      "majority_gold_in_sample": 0.552
+    },
+    "toolbench": {
+      "test_rows_eligible": 422,
+      "selected": 422,
+      "labels": {
+        "execute_code": {
+          "n": 153,
+          "pct": 36.26
+        },
+        "search_files": {
+          "n": 134,
+          "pct": 31.75
+        },
+        "respond": {
+          "n": 62,
+          "pct": 14.69
+        },
+        "read_file": {
+          "n": 40,
+          "pct": 9.48
+        },
+        "memory": {
+          "n": 12,
+          "pct": 2.84
+        },
+        "write_file": {
+          "n": 10,
+          "pct": 2.37
+        },
+        "todo": {
+          "n": 5,
+          "pct": 1.18
+        },
+        "patch": {
+          "n": 3,
+          "pct": 0.71
+        },
+        "skill_view": {
+          "n": 2,
+          "pct": 0.47
+        },
+        "terminal": {
+          "n": 1,
+          "pct": 0.24
+        }
+      },
+      "majority_gold_in_sample": 0.36255924170616116
+    },
+    "apibank": {
+      "test_rows_eligible": 483,
+      "selected": 483,
+      "labels": {
+        "respond": {
+          "n": 162,
+          "pct": 33.54
+        },
+        "skill_view": {
+          "n": 126,
+          "pct": 26.09
+        },
+        "execute_code": {
+          "n": 69,
+          "pct": 14.29
+        },
+        "read_file": {
+          "n": 39,
+          "pct": 8.07
+        },
+        "search_files": {
+          "n": 34,
+          "pct": 7.04
+        },
+        "todo": {
+          "n": 29,
+          "pct": 6.0
+        },
+        "memory": {
+          "n": 10,
+          "pct": 2.07
+        },
+        "patch": {
+          "n": 9,
+          "pct": 1.86
+        },
+        "write_file": {
+          "n": 4,
+          "pct": 0.83
+        },
+        "terminal": {
+          "n": 1,
+          "pct": 0.21
+        }
+      },
+      "majority_gold_in_sample": 0.33540372670807456
+    }
+  },
+  "n_total": 1905,
+  "decisions_sha256": "7e5b5f765938b8b909a8c539d68ae9bcc403038b26507d126c30eb0054efeed9"
+}

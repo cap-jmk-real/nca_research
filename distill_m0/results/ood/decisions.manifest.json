@@ -1,0 +1,67 @@
+{
+  "seed": 20261131,
+  "n_per_bench": 500,
+  "benches": {
+    "hermes_ood": {
+      "test_rows_eligible": 1208,
+      "selected": 500,
+      "labels": {
+        "terminal": {
+          "n": 249,
+          "pct": 49.8
+        },
+        "write_file": {
+          "n": 52,
+          "pct": 10.4
+        },
+        "read_file": {
+          "n": 48,
+          "pct": 9.6
+        },
+        "respond": {
+          "n": 38,
+          "pct": 7.6
+        },
+        "patch": {
+          "n": 38,
+          "pct": 7.6
+        },
+        "execute_code": {
+          "n": 20,
+          "pct": 4.0
+        },
+        "search_files": {
+          "n": 19,
+          "pct": 3.8
+        },
+        "skill_view": {
+          "n": 14,
+          "pct": 2.8
+        },
+        "session_search": {
+          "n": 8,
+          "pct": 1.6
+        },
+        "todo": {
+          "n": 7,
+          "pct": 1.4
+        },
+        "memory": {
+          "n": 3,
+          "pct": 0.6
+        },
+        "delegate_task": {
+          "n": 2,
+          "pct": 0.4
+        },
+        "process": {
+          "n": 2,
+          "pct": 0.4
+        }
+      },
+      "majority_gold_in_sample": 0.498
+    }
+  },
+  "n_total": 500,
+  "decisions_sha256": "66d2411e75e7b6d99e563c56694dd59920af21fa661730e03b53d94d6cc2c1fc"
+}

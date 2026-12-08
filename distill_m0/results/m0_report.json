@@ -1,0 +1,192 @@
+{
+  "model": "qwen4-35b-a3b",
+  "template": "m0-v1",
+  "perms": 2,
+  "sources": {
+    "apibank": {
+      "n_decisions": 483,
+      "teacher_top1": 35.61,
+      "teacher_top3": 52.59,
+      "teacher_macro_f1": 13.31,
+      "per_perm_top1": {
+        "0": 33.54,
+        "1": 33.75
+      },
+      "perm_agreement": 61.28,
+      "majority_label_in_sample": "respond",
+      "majority_top1_sample": 33.54,
+      "paper_train_majority_top1_full_test": 33.54,
+      "always_terminal_top1": 0.21,
+      "teacher_minus_majority_pp": 2.07,
+      "teacher_minus_majority_ci95": [
+        -0.83,
+        4.97
+      ],
+      "teacher_minus_terminal_pp": 35.4,
+      "teacher_minus_terminal_ci95": [
+        31.26,
+        39.96
+      ],
+      "ece_pct": 42.31,
+      "mean_confidence": 0.779,
+      "letter_mass_mean": 0.9859,
+      "letter_mass_min": 0.2309,
+      "no_letter_rows": 0,
+      "teacher_pred_distribution_top5": {
+        "respond": 224,
+        "skill_view": 107,
+        "execute_code": 81,
+        "process": 18,
+        "delegate_task": 17
+      },
+      "gold_distribution_top5": {
+        "respond": 162,
+        "skill_view": 126,
+        "execute_code": 69,
+        "read_file": 39,
+        "search_files": 34
+      },
+      "latency_ms_median": 705.3,
+      "latency_ms_p95": 821.1
+    },
+    "bfcl_e1v2": {
+      "n_decisions": 500,
+      "teacher_top1": 32.8,
+      "teacher_top3": 63.4,
+      "teacher_macro_f1": 30.33,
+      "per_perm_top1": {
+        "0": 36.0,
+        "1": 30.6
+      },
+      "perm_agreement": 47.0,
+      "majority_label_in_sample": "execute_code",
+      "majority_top1_sample": 55.2,
+      "paper_train_majority_top1_full_test": 56.07,
+      "always_terminal_top1": 0.6,
+      "teacher_minus_majority_pp": -22.4,
+      "teacher_minus_majority_ci95": [
+        -28.2,
+        -16.6
+      ],
+      "teacher_minus_terminal_pp": 32.2,
+      "teacher_minus_terminal_ci95": [
+        28.0,
+        36.2
+      ],
+      "ece_pct": 36.63,
+      "mean_confidence": 0.694,
+      "letter_mass_mean": 0.9049,
+      "letter_mass_min": 0.0001,
+      "no_letter_rows": 0,
+      "teacher_pred_distribution_top5": {
+        "execute_code": 183,
+        "respond": 136,
+        "skill_view": 54,
+        "process": 43,
+        "search_files": 24
+      },
+      "gold_distribution_top5": {
+        "execute_code": 276,
+        "respond": 170,
+        "search_files": 46,
+        "terminal": 3,
+        "todo": 3
+      },
+      "latency_ms_median": 587.6,
+      "latency_ms_p95": 704.3
+    },
+    "curated": {
+      "n_decisions": 500,
+      "teacher_top1": 44.6,
+      "teacher_top3": 83.0,
+      "teacher_macro_f1": 32.84,
+      "per_perm_top1": {
+        "0": 36.0,
+        "1": 44.4
+      },
+      "perm_agreement": 53.6,
+      "majority_label_in_sample": "terminal",
+      "majority_top1_sample": 55.6,
+      "paper_train_majority_top1_full_test": 52.86,
+      "always_terminal_top1": 55.6,
+      "teacher_minus_majority_pp": -11.0,
+      "teacher_minus_majority_ci95": [
+        -16.4,
+        -5.8
+      ],
+      "teacher_minus_terminal_pp": -11.0,
+      "teacher_minus_terminal_ci95": [
+        -16.4,
+        -5.8
+      ],
+      "ece_pct": 28.52,
+      "mean_confidence": 0.73,
+      "letter_mass_mean": 0.9664,
+      "letter_mass_min": 0.0184,
+      "no_letter_rows": 0,
+      "teacher_pred_distribution_top5": {
+        "terminal": 211,
+        "write_file": 68,
+        "search_files": 56,
+        "respond": 56,
+        "read_file": 55
+      },
+      "gold_distribution_top5": {
+        "terminal": 278,
+        "read_file": 73,
+        "search_files": 63,
+        "write_file": 48,
+        "respond": 18
+      },
+      "latency_ms_median": 763.3,
+      "latency_ms_p95": 997.2
+    },
+    "toolbench": {
+      "n_decisions": 422,
+      "teacher_top1": 33.18,
+      "teacher_top3": 54.03,
+      "teacher_macro_f1": 15.95,
+      "per_perm_top1": {
+        "0": 32.7,
+        "1": 28.2
+      },
+      "perm_agreement": 62.32,
+      "majority_label_in_sample": "execute_code",
+      "majority_top1_sample": 36.26,
+      "paper_train_majority_top1_full_test": 36.26,
+      "always_terminal_top1": 0.24,
+      "teacher_minus_majority_pp": -3.08,
+      "teacher_minus_majority_ci95": [
+        -8.77,
+        2.84
+      ],
+      "teacher_minus_terminal_pp": 32.94,
+      "teacher_minus_terminal_ci95": [
+        28.44,
+        37.44
+      ],
+      "ece_pct": 44.15,
+      "mean_confidence": 0.773,
+      "letter_mass_mean": 0.9659,
+      "letter_mass_min": 0.0511,
+      "no_letter_rows": 0,
+      "teacher_pred_distribution_top5": {
+        "respond": 173,
+        "execute_code": 134,
+        "search_files": 46,
+        "process": 31,
+        "read_file": 8
+      },
+      "gold_distribution_top5": {
+        "execute_code": 153,
+        "search_files": 134,
+        "respond": 62,
+        "read_file": 40,
+        "memory": 12
+      },
+      "latency_ms_median": 706.7,
+      "latency_ms_p95": 893.3
+    }
+  },
+  "n_decisions_total": 1905
+}
