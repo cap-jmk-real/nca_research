@@ -147,13 +147,19 @@ FLOPs = 3 x forward x tokens, effective 5 TFLOP/s on the 3060, 150 TFLOP/s on an
 | 100M | 1.5B | 598 | 20 | 66 | 2.2 |
 | total | | 35 d | 28 h | 4.1 d | 3.3 h |
 
+Measured on the engine RTX 3060 (2026-12-08, bf16 autocast, micro-batch 8 x 4, 32k vocab, real shard format):
+NCA 3M 29.0k tok/s, Transformer 3M 57.0k tok/s, NCA 15M 12.2k tok/s, Transformer 15M 41.4k tok/s. So 50M distillation
+tokens take 29, 15, 68 and 20 minutes. That is 2 to 6 times faster than the FLOP estimate above.
+
 The 3060 covers every rung up to 15M and all Transformers. NCA 50M and 100M need a rented GPU (about 27 H100-hours, about $60 to 80), or the 3060 for weeks. If the NCA is too slow per token at those sizes, a cheaper variant (K=6, wider) is the fallback.
 
-## 9. Pilot P0 (about 1 day, ready, not started)
+## 9. Pilot P0 (running from 2026-12-08)
 
 - Teacher: Qwen4-35B-A3B-FP8, 50M tokens of top-16 logprobs (45M train, 5M val), corpus mix from `corpus_manifest.json`, 30% teacher-generated.
 - Students: 3M and 15M, each as NCA and Transformer (4 models), arms KD and CE-pretrain, plus scratch.
-- Stage 2: API-Bank and Hermes (`curated`, plus `hermes_ood`), 3 seeds, paired bootstrap.
+- Stage 2: API-Bank and Hermes (`curated`, plus `hermes_ood`), 3 seeds, paired bootstrap. Pre-registered budget: a seeded
+  subsample of at most 6,000 training rows (seed 105, identical for every arm), the last 192 tokens of each decision
+  context, LR chosen on val from {3e-4, 1e-3, 3e-3} with 2 epochs, then 4 epochs per seed, best val epoch kept.
 - Cost: teacher about $3 to 9 on a rented H100 (or about 1 day of a PR-built munenori instance after 12 Dec), students about 12 engine-3060 hours for all four models and both pretraining modes, stage 2 minutes each.
 - Launcher: `run_p0.sh` refuses to run without shards. Extraction: `extract_vllm.py` (written against the vLLM API, untested without a GPU host), `extract_llamacpp_gen.py` (scaffold, parser unit-tested, deliberately not wired up).
 - Smoke tests done: models causal at 3M for both archs, KD loss equals exact KL, synthetic-teacher end to end on CPU (held-out KL 1.4 to 1.5 down to 2e-4 for both archs), stage 2 end to end on API-Bank with a from-scratch Transformer (val 58.4%, test 51.8%, one epoch, only to prove the path).
