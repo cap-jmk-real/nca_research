@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "stage0"))
 from common import load_split, dist, SPLIT_SEED  # noqa: E402
 
 BENCHES = ("curated", "bfcl_e1v2", "toolbench", "apibank")  # "curated" = Hermes traces in the paper
+BENCHES = tuple(x for x in __import__("os").environ.get("M0_BENCHES", "").split(",") if x) or BENCHES
 LABELS = json.load(open(Path(__file__).resolve().parents[1] / "stage0" / "labels.json"))
 SEED = SPLIT_SEED + 105  # fixed, derived from the paper split seed
 
