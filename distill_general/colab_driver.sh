@@ -44,58 +44,6 @@ PY
   done
   echo error
 }
-# up SRC DSTNAME -> 0 ok (sha256 verified on VM) | 1 failed | 99 session lost
-up(){
-  local src=$1 dst="$RD/$(basename "$2")" want cur i pn pw ok pd rdir tag p
-  [ -f "$src" ] || { log "upload failed (local source missing) $src"; return 1; }
-  want=$(sha256sum "$src" | cut -d" " -f1)
-  cur=$(vm_sha "$dst"); [ "$cur" = "$want" ] && return 0
-  [ "$cur" = error ] && { sess_alive || return 99; }
-  if [ ! -s "$src" ]; then      # empty file: nothing to transfer or split, create it on the VM
-    vm_py <<PY >/dev/null
-open("$dst", "wb").close()
-PY
-    [ "$(vm_sha "$dst")" = "$want" ] && { log "uploaded (empty file created, sha256 ok) $src"; return 0; }
-    sess_alive || return 99; log "upload failed (empty file) $src"; return 1
-  fi
-  if [ "$(stat -c %s "$src")" -le 33554432 ]; then     # small: whole file (>32 MB gets HTTP 500 from the contents API)
-    for i in 1 2 3; do
-      timeout "$UP_TIMEOUT" $C upload -s "$S" "$src" "$dst" >/dev/null 2>&1
-      [ "$(vm_sha "$dst")" = "$want" ] && { log "uploaded (whole, sha256 ok) $src"; return 0; }
-      sess_alive || return 99; sleep 10
-    done
-    log "upload failed (whole file) $src"; return 1
-  fi
-  # big: 24 MB parts, cached locally per file+hash, each part verified on the VM, already verified parts are skipped
-  tag=$(basename "$src"); rdir="$RD/parts/$tag"; pd="$PARTS_CACHE/$tag-${want:0:12}"
-  if [ ! -f "$pd/.complete" ]; then mkdir -p "$pd"; split -b 24M -d -a 2 "$src" "$pd/part_" && : > "$pd/.complete"; fi
-  shopt -s nullglob; local parts=("$pd"/part_*); shopt -u nullglob
-  [ ${#parts[@]} -gt 0 ] || { log "upload failed (no parts produced) $src"; return 1; }
-  vm_py <<<"import os;os.makedirs('$rdir',exist_ok=True)" >/dev/null || { sess_alive || return 99; }
-  for p in "${parts[@]}"; do
-    pn=$(basename "$p"); pw=$(sha256sum "$p" | cut -d" " -f1); ok=0
-    [ "$(vm_sha "$rdir/$pn")" = "$pw" ] && continue    # already verified on this VM (resume)
-    for i in 1 2 3 4; do
-      timeout "$UP_TIMEOUT" $C upload -s "$S" "$p" "$rdir/$pn" >/dev/null 2>&1
-      [ "$(vm_sha "$rdir/$pn")" = "$pw" ] && { ok=1; break; }
-      sess_alive || return 99; sleep 10
-    done
-    [ $ok = 1 ] || { log "upload failed (part $pn) $src"; return 1; }
-  done
-  vm_py <<PY >/dev/null
-import os
-d = "$rdir"
-parts = sorted(os.path.join(d, x) for x in os.listdir(d) if x.startswith("part_"))
-assert len(parts) == ${#parts[@]}, (len(parts), ${#parts[@]})
-with open("$dst" + ".tmp", "wb") as o:
-    for p in parts:
-        with open(p, "rb") as f: o.write(f.read())
-os.replace("$dst" + ".tmp", "$dst")
-PY
-  if [ "$(vm_sha "$dst")" = "$want" ]; then log "uploaded (chunked, sha256 ok) $src"; return 0; fi
-  sess_alive || return 99
-  log "upload failed (checksum mismatch after assembly) $src"; return 1
-}
 inputs(){ cat <<LIST
 $R/colab_teacher.py colab_teacher.py
 $R/pack_corpus.py pack_corpus.py
@@ -108,23 +56,97 @@ $N/corpus/seqs_train.npy seqs_train.npy
 LIST
 }
 refresh_done_lists(){ local d; for d in val train gen genval; do ls "$LOCAL/shards_$d" 2>/dev/null | grep npz > "$N/done_$d.txt" || true; done; }
-# upload every input + done lists; 0 all verified | 1 something failed | 99 session lost
+declare -A VM
+# one exec: fills VM[path] with sha256|missing for all given VM paths. 0 ok | 1 exec failed (lost session or flake)
+vm_batch(){
+  local out lst tag sha path
+  lst=$(printf '"%s",' "$@")
+  out=$(vm_py <<PY
+import hashlib, os
+for p in [$lst]:
+    if os.path.isfile(p):
+        h = hashlib.sha256()
+        with open(p, "rb") as f:
+            for b in iter(lambda: f.read(1 << 22), b""): h.update(b)
+        print("SHA256 %s %s" % (h.hexdigest(), p))
+    else:
+        print("SHA256 missing %s" % p)
+print("BATCH_END")
+PY
+  ) || return 1
+  echo "$out" | grep -q '^BATCH_END' || return 1
+  while read -r tag sha path; do [ "$tag" = SHA256 ] && VM["$path"]=$sha; done <<<"$out"
+  return 0
+}
+# big file: 24 MB parts (cached locally per file+hash), upload only parts not already verified on the VM, then ONE exec that
+# checks every part, assembles and verifies the whole file. 0 attempted | 1 failed | 99 session lost
+upload_big(){
+  local src=$1 dst=$2 want=$3 tag pd rdir p pn pw i exp="" out
+  tag=$(basename "$src"); rdir="$RD/parts/$tag"; pd="$PARTS_CACHE/$tag-${want:0:12}"
+  if [ ! -f "$pd/.complete" ]; then mkdir -p "$pd"; split -b 24M -d -a 2 "$src" "$pd/part_" && : > "$pd/.complete"; fi
+  shopt -s nullglob; local parts=("$pd"/part_*); shopt -u nullglob
+  [ ${#parts[@]} -gt 0 ] || { log "upload failed (no parts produced) $src"; return 1; }
+  vm_py <<<"import os;os.makedirs('$rdir',exist_ok=True)" >/dev/null || { sess_alive || return 99; return 1; }
+  local pl=(); for p in "${parts[@]}"; do pl+=("$rdir/$(basename "$p")"); done
+  vm_batch "${pl[@]}" || { sess_alive || return 99; return 1; }
+  for p in "${parts[@]}"; do
+    pn=$(basename "$p"); pw=$(sha256sum "$p" | cut -d" " -f1); exp+="(\"$pn\",\"$pw\"),"
+    [ "${VM[$rdir/$pn]:-}" = "$pw" ] && continue            # verified on this VM already (resume)
+    timeout "$UP_TIMEOUT" $C upload -s "$S" "$p" "$rdir/$pn" >/dev/null 2>&1 || { sess_alive || return 99; }
+  done
+  out=$(vm_py <<PY
+import hashlib, os
+d = "$rdir"; exp = [$exp]; bad = []; h = hashlib.sha256()
+for n, sh in exp:
+    p = os.path.join(d, n)
+    if not os.path.isfile(p) or hashlib.sha256(open(p, "rb").read()).hexdigest() != sh: bad.append(n)
+if bad:
+    print("BAD " + " ".join(bad))
+else:
+    with open("$dst" + ".tmp", "wb") as o:
+        for n, sh in exp:
+            b = open(os.path.join(d, n), "rb").read(); h.update(b); o.write(b)
+    if h.hexdigest() == "$want":
+        os.replace("$dst" + ".tmp", "$dst"); print("ASSEMBLED " + h.hexdigest())
+    else:
+        print("FINAL_MISMATCH " + h.hexdigest())
+PY
+  ) || { sess_alive || return 99; return 1; }
+  echo "$out" | grep -E "^(ASSEMBLED|BAD|FINAL_MISMATCH)" | sed "s|^|[$(date +%T)] $tag: |"
+  return 0
+}
+# upload every input + done lists, verified by sha256 on the VM in batches. 0 all verified | 1 failed | 99 session lost
 upload_all(){
-  local rc=0 r src dst d
-  vm_py <<<"import os;os.makedirs('$RD/parts',exist_ok=True)" >/dev/null || { sess_alive || return 99; }
-  while read -r src dst; do up "$src" "$dst"; r=$?; [ $r = 99 ] && return 99; [ $r != 0 ] && rc=1; done < <(inputs)
+  local round src dst r d paths pending p want
+  declare -A WANT SRC; local order=()
+  vm_py <<<"import os;os.makedirs('$RD/parts',exist_ok=True)" >/dev/null || { sess_alive || return 99; return 1; }
   refresh_done_lists
-  for d in val train gen genval; do up "$N/done_$d.txt" "done_$d.txt"; r=$?; [ $r = 99 ] && return 99; [ $r != 0 ] && rc=1; done
-  return $rc
+  while read -r src dst; do
+    [ -f "$src" ] || { log "upload failed (local source missing) $src"; return 1; }
+    WANT[$dst]=$(sha256sum "$src" | cut -d" " -f1); SRC[$dst]=$src; order+=("$dst")
+  done < <(inputs; for d in val train gen genval; do echo "$N/done_$d.txt done_$d.txt"; done)
+  for round in 1 2 3 4; do
+    paths=(); for dst in "${order[@]}"; do paths+=("$RD/$dst"); done
+    vm_batch "${paths[@]}" || { sess_alive || return 99; sleep 10; continue; }
+    pending=(); for dst in "${order[@]}"; do [ "${VM[$RD/$dst]:-}" = "${WANT[$dst]}" ] || pending+=("$dst"); done
+    [ ${#pending[@]} = 0 ] && { log "all ${#order[@]} files verified by sha256 on the VM (round $round)"; return 0; }
+    log "round $round: ${#pending[@]} to (re)upload: ${pending[*]}"
+    for dst in "${pending[@]}"; do
+      src=${SRC[$dst]}; want=${WANT[$dst]}
+      if [ ! -s "$src" ]; then vm_py <<<"open('$RD/$dst','wb').close()" >/dev/null || { sess_alive || return 99; }
+      elif [ "$(stat -c %s "$src")" -le 33554432 ]; then timeout "$UP_TIMEOUT" $C upload -s "$S" "$src" "$RD/$dst" >/dev/null 2>&1 || { sess_alive || return 99; }
+      else upload_big "$src" "$RD/$dst" "$want"; r=$?; [ $r = 99 ] && return 99
+      fi
+    done
+  done
+  log "upload failed after 4 rounds, unverified: ${pending[*]}"; return 1
 }
 # verify only (inputs, not done lists): 0 ok | 1 bad | 99 lost
 verify_inputs(){
-  local bad=0 src dst cur
-  while read -r src dst; do
-    cur=$(vm_sha "$RD/$dst")
-    if [ "$cur" = error ]; then sess_alive || return 99; bad=1; log "VM copy of $dst unverifiable"
-    elif [ "$cur" != "$(sha256sum "$src" | cut -d" " -f1)" ]; then bad=1; log "VM copy of $dst $cur (wrong or missing)"; fi
-  done < <(inputs)
+  local bad=0 src dst paths=() ; declare -A W
+  while read -r src dst; do W[$dst]=$(sha256sum "$src" | cut -d" " -f1); paths+=("$RD/$dst"); done < <(inputs)
+  vm_batch "${paths[@]}" || { sess_alive || return 99; return 1; }
+  for dst in "${!W[@]}"; do [ "${VM[$RD/$dst]:-}" = "${W[$dst]}" ] || { bad=1; log "VM copy of $dst ${VM[$RD/$dst]:-?} (wrong or missing)"; }; done
   return $bad
 }
 start_pipeline(){   # prints started | already running ; keeps a running pipeline untouched
