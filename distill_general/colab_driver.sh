@@ -21,22 +21,28 @@ sess_alive(){   # retried: a single failed/slow status call must not count as a 
 }
 
 # run python from stdin on the VM via `exec -f` (never a stdin heredoc into exec), bounded by timeouts
-vm_py(){
-  local f rc; f=$(mktemp --suffix=.py "$N/vmpy.XXXXXX"); cat >"$f"
-  timeout "$VM_TIMEOUT" $C exec -s "$S" --timeout "$VM_IDLE" -f "$f" 2>/dev/null; rc=$?
+vm_py(){   # retried (3x) on non-zero exit: single exec calls flake sporadically (kernel startup timeouts); all callers are idempotent
+  local f rc=1 i; f=$(mktemp --suffix=.py "$N/vmpy.XXXXXX"); cat >"$f"
+  for i in 1 2 3; do
+    timeout "$VM_TIMEOUT" $C exec -s "$S" --timeout "$VM_IDLE" -f "$f" 2>/dev/null; rc=$?
+    [ $rc = 0 ] && break; sleep 4
+  done
   rm -f "$f"; return $rc
 }
 # prints: <64 hex> | missing | error   (error = could not ask the VM: session lost, timeout, ...)
 vm_sha(){
-  local out r
-  out=$(vm_py <<PY
+  local out r i
+  for i in 1 2 3; do
+    out=$(vm_py <<PY
 import hashlib, os
 p = "$1"
 print("SHA256=" + (hashlib.sha256(open(p, "rb").read()).hexdigest() if os.path.isfile(p) else "missing"))
 PY
-  ) || { echo error; return; }
-  r=$(echo "$out" | grep -oE "SHA256=([0-9a-f]{64}|missing)" | tail -1 | cut -d= -f2)
-  echo "${r:-error}"
+    ) && r=$(echo "$out" | grep -oE "SHA256=([0-9a-f]{64}|missing)" | tail -1 | cut -d= -f2)
+    [ -n "${r:-}" ] && { echo "$r"; return; }
+    sleep 3
+  done
+  echo error
 }
 # up SRC DSTNAME -> 0 ok (sha256 verified on VM) | 1 failed | 99 session lost
 up(){
