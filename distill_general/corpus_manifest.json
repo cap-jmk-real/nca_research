@@ -1,18 +1,65 @@
 {
-  "version": 1,
-  "principle": "permissive or public-domain sources only; no Julian private data; no user emails/notes; dedupe by 13-gram minhash; hold out val by document",
-  "p0_budget_tokens": 50000000,
-  "mix_p0": {
-    "open_web_text (FineWeb-Edu sample, ODC-By)": 0.35,
-    "code (The Stack v2 permissive subset, or starcoderdata permissive)": 0.20,
-    "math_and_reasoning text (OpenWebMath / public-domain textbooks)": 0.10,
-    "tool-call and agent traces (Hermes-style traces already in nca_research splits TRAIN only; BFCL/ToolBench/API-Bank TRAIN only)": 0.05,
-    "teacher-generated instruction/response (sequence-level KD): prompts from permissive instruction sets, responses sampled from the teacher": 0.30
+ "tokenizer": "Qwen/Qwen4-35B-A3B tokenizer-compat",
+ "scale": 1.0,
+ "sources": {
+  "web_en": {
+   "repo": "HuggingFaceFW/fineweb-edu@87f09149ef47",
+   "licence": "ODC-By 1.0 (plus Common Crawl terms of use)",
+   "tokens": 14000555,
+   "docs": 15636
   },
-  "leakage_rules": [
-    "No row from any stage-0 val/test split or hermes_ood in the corpus",
-    "No MMLU/HellaSwag items in the corpus (13-gram filter against the benchmark subsets used for evaluation)",
-    "Stage-2 held-out users never appear in stage-1 tool traces"
-  ],
-  "note": "Exact dataset ids and licences are frozen and hashed before the teacher run; Julian approves scope (decision 3)."
+  "web_de": {
+   "repo": "HuggingFaceFW/fineweb-2@af9c13333eb9 deu_Latn",
+   "licence": "ODC-By 1.0 (plus Common Crawl terms of use)",
+   "tokens": 7501615,
+   "docs": 11500
+  },
+  "code": {
+   "repo": "codeparrot/github-code-clean@c48d40f9e70f",
+   "licence": "dataset Apache-2.0; rows kept only with per-file MIT/Apache-2.0/BSD/ISC",
+   "tokens": 6003856,
+   "docs": 6185
+  },
+  "code_instruct": {
+   "repo": "bigcode/self-oss-instruct-sc2-exec-filter-50k@356bb069eee8",
+   "licence": "ODC-By 1.0",
+   "tokens": 1000114,
+   "docs": 3347
+  },
+  "math": {
+   "repo": "open-web-math/open-web-math@fde8ef8de230",
+   "licence": "ODC-By 1.0 (dataset README)",
+   "tokens": 3501404,
+   "docs": 2580
+  },
+  "tool_hermes": {
+   "repo": "lambda/hermes-agent-reasoning-traces@b92885e4f016",
+   "licence": "Apache-2.0; curated-split sessions excluded",
+   "tokens": 4003409,
+   "docs": 984
+  },
+  "tool_glaive": {
+   "repo": "glaiveai/glaive-function-calling-v2@e7f4b6456019",
+   "licence": "Apache-2.0",
+   "tokens": 2000710,
+   "docs": 3759
+  },
+  "tool_hermesfc": {
+   "repo": "NousResearch/hermes-function-calling-v1@dae3e1d28cfb",
+   "licence": "Apache-2.0",
+   "tokens": 1000527,
+   "docs": 629
+  }
+ },
+ "prompts": {
+  "n": 30000,
+  "de": 1975,
+  "sources": {
+   "OpenAssistant/oasst2@179dd21fc551": "Apache-2.0",
+   "HuggingFaceH4/ultrachat_200k@8049631c405a": "MIT"
+  }
+ },
+ "train.jsonl.sha256": "f5f97ba0c133ae7a52718dec1bf638ca340313ea812ef33258e3515007e5f1dc",
+ "val.jsonl.sha256": "5d007b38e8500bc717b14a07f1efdefa406510d3c6608a311f7ef439b90ac92c",
+ "prompts.jsonl.sha256": "4c80e446c92994f6136930a7ddd31f229c475b6b25f0c6bd304389c97709011a"
 }

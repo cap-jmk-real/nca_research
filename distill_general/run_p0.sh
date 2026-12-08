@@ -1,20 +1,33 @@
 #!/usr/bin/env bash
-# P0 launcher. DOES NOTHING until the teacher shards exist. The teacher step (extract_*.py) is a separate, approved action.
-# Student training (3060, nice) and stage 2 are cheap: ~2 sizes x 2 archs x 4 arms.
+# P0 students + stage 2, on the engine 3060 (nice). Needs the downloaded teacher shards in $SH.
+# Arms per (size, arch): kd (primary), ce (no teacher), kdhid (hidden-state ablation), plus scratch in stage 2.
 set -euo pipefail
-SH=${SHARDS:-/mnt/homelab-external/gb105_gen/shards_p0}; OUT=${OUT:-/mnt/homelab-external/gb105_gen/p0}; TOK=${TOK:-tok/tokenizer.json}
-[ -d "$SH" ] || { echo "no teacher shards at $SH: run extraction first (needs Julian's go)"; exit 2; }
-for size in 3e6 15e6; do for arch in nca transformer; do for mode in kd ce; do
+cd "$(dirname "$0")"
+SH=${SH:-$HOME/nca_data_e1/gb105_teacher}; OUT=${OUT:-/mnt/homelab-external/gb105_gen/p0}; TOK=${TOK:-$SH/tokenizer.json}
+PY=${PY:-$HOME/nca_venv/bin/python}; TOKENS=${TOKENS:-50e6}; export NCA_DATA_ROOT=${NCA_DATA_ROOT:-$HOME/nca_data}
+TRAIN="$SH/shards/*.npz,$SH/shards_gen/*.npz"; VAL="$SH/shards_val/*.npz,$SH/shards_genval/*.npz"
+[ -d "$SH/shards" ] || { echo "no teacher shards at $SH"; exit 2; }
+[ -f "$SH/vocab_counts.npy" ] || $PY - <<PY
+import numpy as np, glob
+c = np.zeros(248077, np.int64)
+for p in glob.glob("$SH/shards/*.npz") + glob.glob("$SH/shards_gen/*.npz"):
+    c += np.bincount(np.load(p)["ids"].ravel(), minlength=248077)
+np.save("$SH/vocab_counts.npy", c); print("vocab counts", c.sum())
+PY
+for size in ${SIZES:-3e6 15e6}; do for arch in ${ARCHS:-nca transformer}; do for mode in ${MODES:-kd ce kdhid}; do
   run="$OUT/${arch}_${size}_${mode}"; mkdir -p "$run"
-  nice -n 10 python train_stage1.py --arch $arch --size $size --mode $mode --shards "$SH/train_*.npz" --val "$SH/val_*.npz" \
-     --tokens 50e6 --vocab_counts "$SH/vocab_counts.npy" --out "$run"
+  extra=(); m=$mode; [ $mode = kdhid ] && { extra=(--hidden "$SH/hidden/*.npz" --beta 1.0); m=kd; }
+  [ -f "$run/student.pt" ] || nice -n 10 $PY train_stage1.py --arch $arch --size $size --mode $m --shards "$TRAIN" --val "$VAL" \
+     --tokens $TOKENS --vocab_counts "$SH/vocab_counts.npy" --out "$run" "${extra[@]}" > "$run/train.log" 2>&1
+  [ -f "$run/general.json" ] || nice -n 10 $PY eval_items.py score-student "$run" "$SH/items" > "$run/general.json" 2>/dev/null || true
   for bench in apibank curated; do
     ood=(); [ $bench = curated ] && ood=(--ood hermes_ood)
-    arms=("$run"); [ $mode = kd ] && arms+=(scratch)       # scratch arm is mode independent, run once
+    arms=("$run"); [ $mode = kd ] && arms+=(scratch)
     for who in "${arms[@]}"; do
-      tag=$(basename "$who")
-      nice -n 10 python finetune_stage2.py --run "$who" --arch $arch --size $size --bench $bench --tok "$TOK" \
-         --s2t "$run/s2t.npy" "${ood[@]}" --out "$OUT/s2_${arch}_${size}_${bench}_${tag}.json"
+      tag=$(basename "$who"); o="$OUT/s2_${arch}_${size}_${bench}_${tag}.json"
+      [ -f "$o" ] || nice -n 10 $PY finetune_stage2.py --run "$who" --arch $arch --size $size --bench $bench --tok "$TOK" \
+         --s2t "$run/s2t.npy" "${ood[@]}" --out "$o" > "$o.log" 2>&1
     done
   done
 done; done; done
+echo P0 DONE

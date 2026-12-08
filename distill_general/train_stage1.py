@@ -64,6 +64,8 @@ def main():
     ap.add_argument("--bs", type=int, default=32); ap.add_argument("--lr", type=float, default=2e-3)
     ap.add_argument("--seed", type=int, default=0); ap.add_argument("--synthetic", action="store_true")
     ap.add_argument("--vocab_counts", help="npy of token counts over the training corpus (teacher vocab)")
+    ap.add_argument("--hidden", help="glob of teacher hidden-state files (hid_*.npz: ids, h projected to 256-d); enables the ablation")
+    ap.add_argument("--beta", type=float, default=1.0, help="weight of the hidden-state cosine loss")
     a = ap.parse_args()
     torch.manual_seed(a.seed); np.random.seed(a.seed)
     torch.set_num_threads(int(os.environ.get("NT", "4")))
@@ -73,12 +75,19 @@ def main():
         V = 64; tr = [synthetic_shards(V, 4096, 64, 8, 1)]; va = [synthetic_shards(V, 64, 64, 8, 2)]
         t2s = np.arange(V); unk = 0; vocab = V
     else:
-        tr = list(load_shards(a.shards)); va = list(load_shards(a.val))
+        tr = [sh for pat in a.shards.split(",") for sh in load_shards(pat)]; va = [sh for pat in a.val.split(",") for sh in load_shards(pat)]
         counts = np.load(a.vocab_counts); t2s, s2t = build_vocab_map(counts, a.vocab); unk = 0; vocab = a.vocab
         np.save(out / "s2t.npy", s2t)
     model = build(a.arch, a.size, vocab, ctx=max(sh["ids"].shape[1] for sh in tr)).to(dev)
     info = dict(vars(a), params=n_params(model), flops_per_token=model.flops_per_token(), device=dev)
     (out / "config.json").write_text(json.dumps(info, indent=1)); print(json.dumps(info), flush=True)
+    hid = None
+    if a.hidden:   # ablation (Julian 2026-12-08): match teacher final-layer hidden states through a learned projection
+        import glob
+        hs = [np.load(p) for p in sorted(glob.glob(a.hidden))]
+        hid = (np.concatenate([z["ids"] for z in hs]), np.concatenate([z["h"] for z in hs]))
+        proj = torch.nn.Linear(model.norm.normalized_shape[0], hid[1].shape[-1]).to(dev)
+        model.add_module("hid_proj", proj)
     opt = torch.optim.AdamW(model.parameters(), lr=a.lr, betas=(0.9, 0.95), weight_decay=0.1)
     T = tr[0]["ids"].shape[1]; steps = int(a.tokens // (a.bs * T)); warm = max(10, steps // 50)
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1, (s + 1) / warm) * (0.1 + 0.9 * 0.5 * (1 + math.cos(math.pi * min(1, s / steps)))))
@@ -90,13 +99,20 @@ def main():
         loss_kd = kd_loss(lg[:, :-1], ti[:, :-1], tp[:, :-1], msk)
         loss_ce = F.cross_entropy(lg[:, :-1].reshape(-1, vocab).float(), sid[:, 1:].reshape(-1), reduction="none").view_as(msk)[msk].mean()
         loss = {"kd": loss_kd, "ce": loss_ce, "kd+ce": a.alpha * loss_kd + (1 - a.alpha) * loss_ce}[a.mode]
+        if hid is not None:
+            j = rng.choice(len(hid[0]), max(2, a.bs // 4), replace=False)
+            f = model.feats(torch.from_numpy(t2s[hid[0][j]]).to(dev))
+            ht = torch.from_numpy(hid[1][j].astype(np.float32)).to(dev)
+            loss_h = (1 - F.cosine_similarity(model.hid_proj(f), ht, dim=-1)).mean()
+            loss = loss + a.beta * loss_h
         opt.zero_grad(set_to_none=True); loss.backward(); torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0); opt.step(); sched.step()
         if step % max(1, steps // 20) == 0 or step == steps - 1:
             rec = dict(step=step, tokens=(step + 1) * a.bs * T, loss=loss.item(), train_kl=loss_kd.item(), sec=time.time() - t0)
             if step % max(1, steps // 5) == 0 or step == steps - 1:
                 rec.update(evaluate(model, va, t2s, unk, dev))
             log.write(json.dumps(rec) + "\n"); log.flush(); print(json.dumps(rec), flush=True)
-    torch.save(model.state_dict(), out / "student.pt")
+    sd = {k: v for k, v in model.state_dict().items() if not k.startswith("hid_proj")}   # projection is training-only
+    torch.save(sd, out / "student.pt")
 
 
 if __name__ == "__main__":
