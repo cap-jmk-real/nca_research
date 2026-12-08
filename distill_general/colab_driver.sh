@@ -16,7 +16,9 @@ VM_TIMEOUT=${VM_TIMEOUT:-240}; VM_IDLE=${VM_IDLE:-180}; UP_TIMEOUT=${UP_TIMEOUT:
 PARTS_CACHE=$N/up_parts_cache; mkdir -p "$LOCAL" "$PARTS_CACHE"
 log(){ echo "[$(date +%F' '%T)] $*"; }
 echem_active(){ pgrep -f "echem-colab/venv/bin/colab .*echem-" >/dev/null || pgrep -f "li-echem-aimd/colab/headless/run.sh" >/dev/null; }
-sess_alive(){ timeout 90 $C status -s "$S" 2>&1 | grep -qiE "idle|busy"; }
+sess_alive(){   # retried: a single failed/slow status call must not count as a lost session
+  local i; for i in 1 2 3; do timeout 90 $C status -s "$S" 2>&1 | grep -qiE "idle|busy" && return 0; [ $i = 3 ] || sleep 6; done; return 1
+}
 
 # run python from stdin on the VM via `exec -f` (never a stdin heredoc into exec), bounded by timeouts
 vm_py(){
@@ -39,6 +41,7 @@ PY
 # up SRC DSTNAME -> 0 ok (sha256 verified on VM) | 1 failed | 99 session lost
 up(){
   local src=$1 dst="$RD/$(basename "$2")" want cur i pn pw ok pd rdir tag p
+  [ -f "$src" ] || { log "upload failed (local source missing) $src"; return 1; }
   want=$(sha256sum "$src" | cut -d" " -f1)
   cur=$(vm_sha "$dst"); [ "$cur" = "$want" ] && return 0
   [ "$cur" = error ] && { sess_alive || return 99; }
