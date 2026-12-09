@@ -75,7 +75,7 @@ def pull(vm_manifest, inc):
             continue
         if dst.exists() and dst.stat().st_size == r["size"] and sha(dst) == r["sha"]:
             new.append((rel, r["sha"], r["size"])); continue
-        dst.parent.mkdir(parents=True, exist_ok=True); part = dst.with_name(dst.name + ".part")
+        dst.parent.mkdir(parents=True, exist_ok=True); part = dst.with_name(dst.name + ".persist-part")   # own suffix: never collides with another downloader
         try:
             subprocess.run(COLAB + ["download", "-s", S, f"{RD}/{rel}", str(part)], capture_output=True, timeout=1200)
         except subprocess.TimeoutExpired:
