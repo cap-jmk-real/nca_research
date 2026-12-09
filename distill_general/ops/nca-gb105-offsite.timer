@@ -1,0 +1,10 @@
+[Unit]
+Description=GB-105 NCA teacher data offsite every 30 min
+
+[Timer]
+OnCalendar=*:10,40
+Persistent=true
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

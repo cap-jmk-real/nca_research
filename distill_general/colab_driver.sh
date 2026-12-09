@@ -6,12 +6,18 @@
 # v2 (GB-130): handles empty files, nullglob for part lists, distinct vm_sha results (hex | missing | error),
 # every VM call goes through `colab exec -f` with timeouts, a lost session (Colab prunes runtimes) is detected and the driver
 # reallocates, re-uploads only what is not verified yet and keeps an already running pipeline.
-# Test mode (cheap, no A100): SESSION=gb130t ACCEL=cpu TEST_UPLOAD_ONLY=1 ./colab_driver.sh
+# v3 (GB-130b, 2026-12-09): every finished VM artifact (shard, gen chunk, items scores, stage marker, bench) is persisted right
+# after the VM writes it (poll every 60 s: VM manifest with sha256 -> download .part -> sha256 -> rename -> rsync to engine ->
+# sha256 on engine -> append teacher/MANIFEST.tsv). Logs are copied per VM incarnation (teacher/logs/vm<ts>/). On a new VM the
+# driver resumes from the manifest: done lists (train shards live in teacher/shards), stage markers for complete stages
+# (bench/val/train/items/gen/packgen/genscore/hidden; install + fetch always rerun) and restore of gen chunks. The reload budget
+# resets whenever new work was persisted. Offsite: engine timer nca-gb105-offsite.timer (restic, see ops/).
+# Test mode (cheap, no A100): SESSION=gb130t ACCEL=cpu TEST_UPLOAD_ONLY=1 ./colab_driver.sh   (DRY_RESUME=1: also run the resume step)
 set -uo pipefail
 N=${NCA_DIR:-/var/tmp/nca}; R=$N/repo/distill_general
 C="/var/tmp/echem-colab/venv/bin/colab --config $N/colab_sessions.json --auth=adc"   # absolute --config only
-S=${SESSION:-gb105}; ACCEL=${ACCEL:-A100}; RD=/content/gb105; LOCAL=$N/teacher; ENG=/home/s4il0r/nca_data_e1/gb105_teacher
-TEST_UPLOAD_ONLY=${TEST_UPLOAD_ONLY:-0}; MAX_ALLOC=${MAX_ALLOC:-0}; MAX_RELOADS=${MAX_RELOADS:-6}
+S=${SESSION:-gb105}; ACCEL=${ACCEL:-A100}; RD=/content/gb105; LOCAL=$N/teacher; ENG=${ENG:-/home/s4il0r/nca_data_e1/gb105_teacher}
+TEST_UPLOAD_ONLY=${TEST_UPLOAD_ONLY:-0}; MAX_ALLOC=${MAX_ALLOC:-0}; MAX_RELOADS=${MAX_RELOADS:-12}; PY=${PY:-$N/venv/bin/python}; RELOADS=0
 VM_TIMEOUT=${VM_TIMEOUT:-240}; VM_IDLE=${VM_IDLE:-180}; UP_TIMEOUT=${UP_TIMEOUT:-420}
 PARTS_CACHE=$N/up_parts_cache; mkdir -p "$LOCAL" "$PARTS_CACHE"
 log(){ echo "[$(date +%F' '%T)] $*"; }
@@ -53,9 +59,36 @@ $N/items/items.jsonl items.jsonl
 $N/corpus/seqs_val.npy seqs_val.npy
 $N/corpus/prompts_ids.jsonl prompts_ids.jsonl
 $N/corpus/seqs_train.npy seqs_train.npy
+$R/vm_manifest.py vm_manifest.py
 LIST
 }
-refresh_done_lists(){ local d; for d in val train gen genval; do ls "$LOCAL/shards_$d" 2>/dev/null | grep npz > "$N/done_$d.txt" || true; done; }
+# done lists come from the persisted manifest (train shards are in teacher/shards, not teacher/shards_train)
+persist(){ NCA_DIR=$N ENG=$ENG COLAB="$C" SESSION=$S "$PY" "$R/persist_box.py" "$@"; }
+refresh_done_lists(){ persist donelists | sed "s/^/[$(date +%T)] /"; }
+# resume on a (new) VM: create markers for stages whose outputs are complete, restore persisted gen chunks. 0 ok | 1 | 99 lost
+resume_vm(){
+  local plan marks="" n=0 src rel r paths=() want
+  plan=$(persist resume) || { log "resume plan failed"; return 1; }
+  echo "$plan" | grep '^COUNTS' | sed "s/^/[$(date +%T)] resume /"
+  marks=$(echo "$plan" | awk '$1=="MARKER"{printf "%s ", $2}')
+  vm_py <<PY >/dev/null || { sess_alive || return 99; return 1; }
+import os
+for m in "$marks".split():
+    open(os.path.join("$RD", "stage_%s.done" % m), "a").close()
+os.makedirs("$RD/gen", exist_ok=True)
+PY
+  while read -r _ src rel; do
+    want=$(sha256sum "$src" | cut -d" " -f1)
+    if [ "$(stat -c %s "$src")" -le 33554432 ]; then timeout "$UP_TIMEOUT" $C upload -s "$S" "$src" "$RD/$rel" >/dev/null 2>&1 || { sess_alive || return 99; }
+    else upload_big "$src" "$RD/$rel" "$want"; r=$?; [ $r = 99 ] && return 99; fi
+    paths+=("$RD/$rel"); n=$((n+1))
+  done < <(echo "$plan" | grep '^RESTORE')
+  for m in $marks; do paths+=("$RD/stage_$m.done"); done
+  if [ ${#paths[@]} -gt 0 ]; then vm_batch "${paths[@]}" || { sess_alive || return 99; return 1; }
+    for r in "${paths[@]}"; do [ "${VM[$r]:-missing}" = missing ] && { log "resume: $r not on VM"; return 1; }; done; fi
+  log "resume: skip stages [${marks% }], restored $n files"
+  return 0
+}
 declare -A VM
 # one exec: fills VM[path] with sha256|missing for all given VM paths. 0 ok | 1 exec failed (lost session or flake)
 vm_batch(){
@@ -175,51 +208,45 @@ ensure_session(){
   return 0
 }
 poll_loop(){   # 0 finished | 1 session lost
-  local st js d f
+  local k=0 out
   while sess_alive; do
-    sleep "${POLL_SLEEP:-240}"
-    sess_alive || return 1
-    if ! grep -q "ALL DONE\|stop after bench" "$LOCAL/pipeline.log" 2>/dev/null; then
+    sleep "${POLL_SLEEP:-60}"; k=$((k+1))
+    sess_alive || { persist_now; return 1; }
+    if [ $((k % 5)) = 0 ] && ! grep -q "ALL DONE\|stop after bench" "$LOCAL/pipeline.log" 2>/dev/null; then
       verify_inputs; r=$?; [ $r = 99 ] && return 1
       if [ $r = 0 ]; then r=$(start_pipeline 2>&1 | grep -xE "started|already running" | tail -1); [ "$r" = started ] && log "poll: pipeline was not running, started it"; fi
     fi
-    st=$(vm_py <<PY
-import glob,os,json
-print(json.dumps({d:sorted(os.path.basename(x) for x in glob.glob(f'$RD/{d}/*.npz') if '.tmp' not in x) for d in ['shards_val','shards','shards_gen','shards_genval','hidden']}))
-print(open('$RD/pipeline.log').read()[-600:] if os.path.exists('$RD/pipeline.log') else 'no pipeline.log yet')
-PY
-    )
-    echo "$st" | tail -6 > "$N/vm_status.txt"
-    js=$(echo "$st" | grep -m1 '^{')
-    for d in shards_val shards shards_gen shards_genval hidden; do
-      mkdir -p "$LOCAL/$d"
-      for f in $(echo "$js" | python3 -c "import sys,json;print(' '.join(json.load(sys.stdin).get('$d',[])))" 2>/dev/null); do
-        [ -f "$LOCAL/$d/$f" ] && continue
-        timeout 900 $C download -s "$S" "$RD/$d/$f" "$LOCAL/$d/$f.part" >/dev/null 2>&1 && mv "$LOCAL/$d/$f.part" "$LOCAL/$d/$f" && log "got $d/$f"
-      done
-    done
-    for f in bench_fp8.jsonl bench_w4a16.jsonl probe.json pipeline.log items_out/items_scores.jsonl gen_done; do
-      timeout 300 $C download -s "$S" "$RD/$f" "$LOCAL/$(basename "$f")" >/dev/null 2>&1 || true; done
-    if [ -d "$LOCAL/shards" ]; then
-      ssh engine "mkdir -p $ENG" && rsync -a --partial "$LOCAL/" "engine:$ENG/" 2>/dev/null && ssh engine 'nice -n 10 ionice -c3 ~/bin/research-backup-now >/dev/null 2>&1 &' 2>/dev/null || log "mirror to engine failed (will retry)"
-    fi
+    persist_now
+    tail -6 "$LOCAL/pipeline.log" 2>/dev/null > "$N/vm_status.txt"
     if grep -q "ALL DONE\|stop after bench" "$LOCAL/pipeline.log" 2>/dev/null; then
-      log "pipeline finished, final download pass done, stopping session $S"; $C usage 2>&1 | tail -3 | sed 's/^/[usage at end] /'; $C stop -s "$S"; return 0
+      persist_now
+      log "pipeline finished, final persist pass done, stopping session $S"; $C usage 2>&1 | tail -3 | sed 's/^/[usage at end] /'; $C stop -s "$S"; return 0
     fi
   done
-  return 1
+  persist_now; return 1
+}
+# one persist pass: VM manifest -> download new artifacts (sha256) -> engine (sha256) -> MANIFEST.tsv. Resets the reload budget
+persist_now(){
+  local out n
+  cat "$R/vm_manifest.py" | vm_py > "$N/vm_manifest.jsonl.tmp" 2>/dev/null && mv "$N/vm_manifest.jsonl.tmp" "$N/vm_manifest.jsonl" || return 1
+  out=$(persist pull "$N/vm_manifest.jsonl" "$INC" 2>&1); echo "$out" | grep -v '^PERSISTED'
+  n=$(echo "$out" | awk '/^PERSISTED/{print $2}')
+  [ "${n:-0}" -gt 0 ] && { [ $RELOADS -gt 0 ] && log "new work persisted, reload budget reset ($RELOADS -> 0)"; RELOADS=0; }
+  return 0
 }
 main(){
-  local reloads=0 r
+  local r
+  persist bootstrap
   while true; do
     ensure_session || exit 2
+    INC=$(date +%Y%m%d-%H%M%S); log "VM incarnation $INC (logs: teacher/logs/vm$INC)"
     $C usage 2>&1 | tail -3 | sed 's/^/[usage at start] /'
     upload_all; r=$?
-    if [ $r = 99 ]; then reloads=$((reloads+1)); log "session lost during upload (reload $reloads/$MAX_RELOADS), reallocating"; [ $reloads -gt "$MAX_RELOADS" ] && { log "too many reloads, exit"; exit 3; }; continue; fi
+    if [ $r = 99 ]; then RELOADS=$((RELOADS+1)); log "session lost during upload (reload $RELOADS/$MAX_RELOADS), reallocating"; [ $RELOADS -gt "$MAX_RELOADS" ] && { log "too many reloads, exit"; exit 3; }; continue; fi
     if [ $r != 0 ]; then
       log "inputs not verified, not starting the pipeline"
       [ "$TEST_UPLOAD_ONLY" = 1 ] && exit 1
-      reloads=$((reloads+1)); [ $reloads -gt "$MAX_RELOADS" ] && { log "too many failed upload rounds, exit"; exit 3; }; sleep 120; continue
+      RELOADS=$((RELOADS+1)); [ $RELOADS -gt "$MAX_RELOADS" ] && { log "too many failed upload rounds, exit"; exit 3; }; sleep 120; continue
     fi
     log "all inputs verified by sha256 on the VM"
     if [ "$TEST_UPLOAD_ONLY" = 1 ]; then
@@ -235,10 +262,14 @@ PY
       [ "${STOP_TEST_SESSION:-1}" = 1 ] && $C stop -s "$S"
       exit 0
     fi
+    resume_vm; r=$?
+    if [ $r = 99 ]; then RELOADS=$((RELOADS+1)); log "session lost during resume (reload $RELOADS/$MAX_RELOADS), reallocating"; [ $RELOADS -gt "$MAX_RELOADS" ] && { log "too many reloads, exit"; exit 3; }; continue; fi
+    [ $r != 0 ] && { log "resume step failed, not starting the pipeline"; sleep 120; continue; }
+    [ "${DRY_RESUME:-0}" = 1 ] && { vm_py <<<"import glob;print('VM markers:', sorted(glob.glob('$RD/stage_*.done')))"; persist_now; [ "${STOP_TEST_SESSION:-1}" = 1 ] && $C stop -s "$S"; exit 0; }
     r=$(start_pipeline 2>&1 | tail -1); log "pipeline: $r"
     poll_loop && break
-    reloads=$((reloads+1)); log "session lost while polling (reload $reloads/$MAX_RELOADS), reallocating and resuming"
-    [ $reloads -gt "$MAX_RELOADS" ] && { log "too many reloads, exit"; exit 3; }
+    RELOADS=$((RELOADS+1)); log "session lost while polling (reload $RELOADS/$MAX_RELOADS), reallocating and resuming"
+    [ $RELOADS -gt "$MAX_RELOADS" ] && { log "too many reloads, exit"; exit 3; }
   done
   log "driver exit"
 }

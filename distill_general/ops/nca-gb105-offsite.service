@@ -1,0 +1,11 @@
+[Unit]
+Description=GB-105 NCA teacher data offsite (restic to Hetzner nbg1 + fsn1, incremental)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/bin/nca-gb105-offsite.sh
+Nice=15
+IOSchedulingClass=idle
+CPUQuota=40%
+TimeoutStartSec=3h

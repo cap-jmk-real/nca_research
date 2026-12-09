@@ -108,7 +108,17 @@ def main():
             save_atomic(out / f"hid_{b // 256:05d}.npz", h=(H @ R).half().cpu().numpy(), ids=seqs[b:b + 256].astype(np.int32), start=np.array([b]))
         print(json.dumps({"hidden_dim": int(R.shape[0]), "seqs": len(seqs)}))
         return
-    llm = make_llm(ckpt, maxlen=max(520, a.max_new + 1024) if a.mode == "gen" else 520)
+    maxlen = 520
+    if a.mode == "gen":
+        maxlen = max(520, a.max_new + 1024)
+    elif a.mode == "items":
+        # GB-130: 28 of 8000 eval items (7 MMLU questions x 4 options) are 522..637 tokens, > 520. Raise the context for the
+        # items pass only (to the longest item, rounded up to 64) instead of truncating, so no eval item is changed or dropped.
+        # Scoring the full sequence does not depend on max_model_len, so the 7972 shorter items are unaffected.
+        L = max(len(it["ctx"]) + len(it["cont"]) for it in (json.loads(l) for l in open(a.items)))
+        maxlen = max(520, -(-L // 64) * 64)
+        print(json.dumps({"items_max_len": L, "max_model_len": maxlen}), flush=True)
+    llm = make_llm(ckpt, maxlen=maxlen)
     print(json.dumps({"ckpt": CKPT[ckpt], "load_s": round(time.time() - t_load)}), flush=True)
     if a.mode == "bench":
         seqs = np.load(a.seqs); done = 0; t0 = time.time(); i = 0; rec = []
@@ -158,10 +168,12 @@ def main():
         items = [json.loads(l) for l in open(a.items)]
         sp = SamplingParams(max_tokens=1, prompt_logprobs=1, temperature=1.0)
         outs = llm.generate([{"prompt_token_ids": it["ctx"] + it["cont"]} for it in items], sp, use_tqdm=False)
-        with open(out / "items_scores.jsonl", "w") as fh:
+        tmp = out / "items_scores.jsonl.tmp"
+        with open(tmp, "w") as fh:
             for it, o in zip(items, outs):
                 n = len(it["ctx"]); lps = [o.prompt_logprobs[n + j][tid].logprob for j, tid in enumerate(it["cont"])]
                 fh.write(json.dumps({"id": it["id"], "ll": sum(lps), "n": len(lps)}) + "\n")
+        os.replace(tmp, out / "items_scores.jsonl")   # atomic, so the box poller never persists a half-written file
         print("items", len(items))
 
 
