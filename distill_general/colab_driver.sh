@@ -14,7 +14,7 @@
 # resets whenever new work was persisted. Offsite: engine timer nca-gb105-offsite.timer (restic, see ops/).
 # Test mode (cheap, no A100): SESSION=gb130t ACCEL=cpu TEST_UPLOAD_ONLY=1 ./colab_driver.sh   (DRY_RESUME=1: also run the resume step)
 set -uo pipefail
-N=${NCA_DIR:-/var/tmp/nca}; R=$N/repo/distill_general
+N=${NCA_DIR:-/var/tmp/nca}; R=${R:-$N/repo/distill_general}   # run with R=<frozen git-archive dir> so helpers are frozen too
 C="/var/tmp/echem-colab/venv/bin/colab --config $N/colab_sessions.json --auth=adc"   # absolute --config only
 S=${SESSION:-gb105}; ACCEL=${ACCEL:-A100}; RD=/content/gb105; LOCAL=$N/teacher; ENG=${ENG:-/home/s4il0r/nca_data_e1/gb105_teacher}
 TEST_UPLOAD_ONLY=${TEST_UPLOAD_ONLY:-0}; MAX_ALLOC=${MAX_ALLOC:-0}; MAX_RELOADS=${MAX_RELOADS:-12}; PY=${PY:-$N/venv/bin/python}; RELOADS=0
